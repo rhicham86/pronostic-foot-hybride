@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Prono Hybride</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--fond:#eef2ec;--carte:#fff;--texte:#12251c;--herbe:#0f3d2e;--or:#d99a14;--bleu:#2f6fde}
+@media(prefers-color-scheme:dark){:root{--fond:#0c1c16;--carte:#15291f;--texte:#e9f1ea;--or:#f2c14e;--bleu:#6ea1ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fond);color:var(--texte);font:16px Barlow,system-ui,sans-serif}
+header{position:sticky;top:0;background:var(--herbe);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 14px 10px;z-index:2}
+h1{margin:0;font:700 30px 'Barlow Condensed',sans-serif}
+nav{display:flex;gap:6px;margin:8px 0}
+button,select,input{font:inherit;padding:9px;border-radius:8px;border:1px solid #8885;background:var(--carte);color:var(--texte)}
+nav button{flex:1}nav button[aria-pressed=true]{background:#f2c14e;color:#12251c;font-weight:600}
+.f{display:grid;gap:6px;margin-top:10px}
+nav{position:fixed;left:0;right:0;bottom:0;margin:0!important;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:var(--herbe);z-index:3;gap:2px!important}
+nav button{background:none;color:#fff;border:0;font-size:12px;padding:11px 0;min-width:0}
+#jours{display:flex;gap:6px;overflow-x:auto;margin-top:8px}#jours button{white-space:nowrap;padding:6px 12px;border-radius:20px}
+#jours button[aria-pressed=true]{background:#f2c14e;color:#12251c}
+.top{color:var(--or);font-weight:600;margin-bottom:8px}
+.cotes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.cotes div{border:1px solid #8884;border-radius:8px;padding:6px;text-align:center;font-size:13px}.cotes strong{display:block;font-size:18px}
+.score{font-size:22px}
+article input{width:100%}article>input+button,article>button+button{margin-left:0;margin-right:6px}
+article select{width:100%;margin-top:8px}
+.c{display:grid;grid-template-columns:1fr 62px 62px;gap:8px;align-items:center}
+.c strong{display:block;line-height:1.5}
+.r{text-align:center;font-size:12px}
+.r i{display:grid;place-items:center;width:54px;height:54px;margin:0 auto 3px;border-radius:50%;font-style:normal;font-weight:600;font-size:15px;background:radial-gradient(var(--carte) 58%,transparent 60%),conic-gradient(var(--or) var(--p),#8883 0)}
+.r.k i{background:radial-gradient(var(--carte) 58%,transparent 60%),conic-gradient(var(--bleu) var(--p),#8883 0)}
+article>small{display:inline-block;margin:6px 8px 0 0}article>button{margin-top:8px}
+main{padding:10px 12px calc(90px + env(safe-area-inset-bottom))}
+h2{font:700 21px 'Barlow Condensed',sans-serif;margin:18px 0 6px}
+article{background:var(--carte);border-radius:12px;padding:12px;margin-bottom:8px}
+.t{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+small{opacity:.7}
+.b{display:grid;grid-template-columns:70px 1fr 44px;gap:8px;align-items:center;margin-top:7px}
+.p{height:10px;border-radius:5px;background:#8883;overflow:hidden}.p i{display:block;height:100%;background:var(--or)}
+.b.k i{background:var(--bleu)}
+</style></head><body>
+<header><button id="reg" style="float:right">⚙ Réglages</button><h1>Prono Hybride</h1><small id="info">Chargement…</small>
+
+<div class="f"><select id="ligue"></select><input id="q" type="search" placeholder="Chercher une équipe"></div><div id="jours"></div></header>
+<nav><button data-v="matchs">Matchs</button><button data-v="top">Top</button><button data-v="res">Résultats</button><button data-v="equipes">Équipes</button><button data-v="fav">Favoris</button><button data-v="suivi">Suivi</button></nav>
+<main id="liste"></main>
+<script src="config.js"></script>
+<script>
+const NOMS={E0:"Angleterre · Premier League",E1:"Angleterre · Championship",E2:"Angleterre · League One",E3:"Angleterre · League Two",EC:"Angleterre · National League",SC0:"Écosse · Premiership",SC1:"Écosse · Championship",SC2:"Écosse · League One",SC3:"Écosse · League Two",D1:"Allemagne · Bundesliga",D2:"Allemagne · 2. Bundesliga",I1:"Italie · Serie A",I2:"Italie · Serie B",SP1:"Espagne · Liga",SP2:"Espagne · Segunda",F1:"France · Ligue 1",F2:"France · Ligue 2",N1:"Pays-Bas · Eredivisie",B1:"Belgique · Pro League",P1:"Portugal · Liga",T1:"Turquie · Süper Lig",G1:"Grèce · Super League"};
+let D, vue="matchs", fav=[];
+try{fav=JSON.parse(localStorage.getItem("fav"))||[]}catch(e){}
+async function rappels(){
+  const N=window.Capacitor?.Plugins?.LocalNotifications;if(!N||!D)return;
+  if((await N.requestPermissions()).display!=="granted")return;
+  const p=await N.getPending();if(p.notifications.length)await N.cancel(p);
+  const list=D.matchs.filter(m=>fav.includes(m.dom)||fav.includes(m.ext)).map((m,i)=>({id:i+1,title:`${m.dom} – ${m.ext}`,body:`Over 2,5 ${Math.round(m.over*100)} %, BTTS ${Math.round(m.btts*100)} %`,schedule:{at:new Date(m.date+"T09:00:00"),allowWhileIdle:true}})).filter(n=>n.schedule.at>new Date()).slice(0,50);
+  if(list.length)await N.schedule({notifications:list});
+}
+function etoile(a,nom){const b=el("button",(fav.includes(nom)?"★ ":"☆ ")+nom);b.onclick=()=>{fav=fav.includes(nom)?fav.filter(x=>x!==nom):[...fav,nom];try{localStorage.setItem("fav",JSON.stringify(fav))}catch(e){}afficher();rappels()};a.append(b)}
+const el=(t,x="",c="")=>{const e=document.createElement(t);e.textContent=x;e.className=c;return e};
+const barre=(nom,p,c="")=>{const d=el("div","",`b ${c}`),g=el("div","","p"),i=el("i");i.style.width=p*100+"%";g.append(i);d.append(el("span",nom),g,el("b",Math.round(p*100)+" %"));return d};
+ligue.add(new Option("Tous les championnats",""));
+Object.entries(NOMS).forEach(([k,v])=>ligue.add(new Option(v,k)));
+function rond(nom,p,c=""){const d=el("div","",`r ${c}`),i=el("i",Math.round(p*100)+"%");i.style.setProperty("--p",p*100+"%");d.append(i,el("span",nom));return d}
+function carte(titre,detail,over,btts){const a=el("article"),c=el("div","","c"),g=el("div");titre.split(" – ").forEach(n=>g.append(el("strong",n)));g.append(el("small",detail));c.append(g,rond("Over 2,5",over),rond("BTTS",btts,"k"));a.append(c);return a}
+let jour="";
+const hm=m=>m.heure?new Date(m.heure).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"}):"heure à confirmer";
+const meilleur=m=>[["Over 2,5",m.over],["Under 2,5",1-m.over],["BTTS oui",m.btts],["BTTS non",1-m.btts]].map(([nom,p])=>({nom,p})).sort((a,b)=>b.p-a.p)[0];
+const joli=d=>new Date(d+"T12:00:00").toLocaleDateString("fr-FR",{weekday:"short",day:"numeric",month:"short"});
+function chips(items){
+  jours.replaceChildren();
+  const dates=[...new Set(items.map(m=>m.date))];
+  if(!dates.includes(jour))jour="";
+  if(dates.length)["",...dates].forEach(d=>{const b=el("button",d?joli(d):"Tous les jours");b.setAttribute("aria-pressed",d===jour);b.onclick=()=>{jour=d;afficher()};jours.append(b)});
+}
+function reglages(){
+  const [,proprio,depot]=new URL(window.DATA_URL,location.href).pathname.split("/");
+  const api=`https://api.github.com/repos/${proprio}/${depot}/actions/workflows/train.yml`;
+  const a=el("article"),champ=el("input"),lancer=el("button","Lancer l'entraînement"),voir=el("button","Voir l'état"),charger=el("button","Recharger les pronostics"),etat=el("p");
+  champ.type="password";champ.placeholder="Jeton GitHub";
+  try{champ.value=localStorage.getItem("jeton")||""}catch(e){}
+  champ.onchange=()=>{try{localStorage.setItem("jeton",champ.value.trim())}catch(e){}};
+  const appel=(url,options={})=>fetch(url,{...options,cache:"no-store",headers:{Authorization:"Bearer "+champ.value.trim(),Accept:"application/vnd.github+json"}}).then(r=>{if(!r.ok)throw new Error(r.status===401?"jeton refusé ou expiré":r.status===403||r.status===404?"accès refusé : vérifiez le dépôt et la permission Actions":"erreur GitHub "+r.status);return r});
+  const dernier=async()=>(await(await appel(api+"/runs?per_page=1")).json()).workflow_runs[0];
+  const proteger=f=>async()=>{if(!champ.value.trim()){etat.textContent="Saisissez d'abord le jeton.";return}try{await f()}catch(e){etat.textContent="Échec : "+e.message}};
+  lancer.onclick=proteger(async()=>{
+    const r=await dernier();
+    if(r&&r.status!=="completed"){etat.textContent="Un entraînement est déjà en cours.";return}
+    lancer.disabled=true;
+    try{await appel(api+"/dispatches",{method:"POST",body:JSON.stringify({ref:window.REF||"main"})});etat.textContent="Demande envoyée. Touchez « Voir l'état » dans une minute."}
+    finally{lancer.disabled=false}
+  });
+  voir.onclick=proteger(async()=>{
+    const r=await dernier();
+    etat.textContent=!r?"Aucun entraînement.":`${new Date(r.created_at).toLocaleString("fr-FR")} : ${r.status!=="completed"?"en cours":r.conclusion==="success"?"réussi":"échoué"}`;
+  });
+  charger.onclick=()=>location.reload();
+  a.append(el("p","Entraînement automatique chaque jour. Vous pouvez aussi le lancer ici."),champ,lancer,voir,charger,etat);
+  liste.append(a);
+  blocApi();
+}
+const LIGUES_API=[39,40,41,42,43,179,180,183,184,78,79,135,136,140,141,61,62,88,144,94,203,197];
+function blocApi(){
+  const a=el("article"),champ=el("input"),voir=el("button","Scores du jour"),etat=el("p"),zone=el("div");
+  champ.type="password";champ.placeholder="Clé API-Football";
+  try{champ.value=localStorage.getItem("cleApi")||""}catch(e){}
+  champ.onchange=()=>{try{localStorage.setItem("cleApi",champ.value.trim())}catch(e){};majQuota()};
+  const quota=el("p","Requêtes API : saisissez votre clé","top");let attente;
+  async function majQuota(){
+    if(!champ.value.trim())return;
+    try{
+      const q=(await appel("status")).requests;
+      quota.textContent=`Requêtes restantes aujourd'hui : ${q.limit_day-q.current} sur ${q.limit_day} (${q.current} utilisées)`;
+    }catch(e){quota.textContent="Quota indisponible : "+e.message}
+  }
+  async function appel(chemin){
+    if(!champ.value.trim())throw new Error("saisissez d'abord la clé");
+    const r=await fetch("https://v3.football.api-sports.io/"+chemin,{headers:{"x-apisports-key":champ.value.trim()}});
+    if(!r.ok)throw new Error("erreur "+r.status);
+    const d=await r.json(),err=Object.values(d.errors||{});
+    if(err.length)throw new Error(err.join(" "));
+    if(chemin!=="status"){clearTimeout(attente);attente=setTimeout(majQuota,800)}
+    return d.response;
+  }
+  voir.onclick=async()=>{
+    etat.textContent="Chargement…";zone.replaceChildren();voir.disabled=true;
+    try{
+      const jourLocal=new Date().toLocaleDateString("en-CA"),fuseau=Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const matchs=(await appel(`fixtures?date=${jourLocal}&timezone=${encodeURIComponent(fuseau)}`)).filter(m=>LIGUES_API.includes(m.league.id));
+      etat.textContent=`${matchs.length} match(s) aujourd'hui`;
+      matchs.forEach(m=>{
+        const bloc=el("div"),btts=el("button","Cotes BTTS"),res=el("small");
+        const score=m.goals.home==null?hm({heure:m.fixture.date}):`${m.goals.home} – ${m.goals.away} (${m.fixture.status.short})`;
+        bloc.append(el("p",`${m.teams.home.name} / ${m.teams.away.name} : ${score}`),btts,res);
+        btts.onclick=async()=>{
+          try{
+            const o=await appel(`odds?fixture=${m.fixture.id}&bet=8`),v=o[0]?.bookmakers[0]?.bets[0]?.values;
+            res.textContent=v?" "+v.map(x=>`${x.value==="Yes"?"Oui":"Non"} ${x.odd}`).join(" · "):" Pas de cotes disponibles";
+          }catch(e){res.textContent=" Échec : "+e.message}
+        };
+        const voirJ=el("button","Absences et joueurs"),fiche=el("div");
+        voirJ.onclick=async()=>{
+          voirJ.disabled=true;fiche.replaceChildren(el("p","Chargement…"));
+          try{
+            const absents=await appel(`injuries?fixture=${m.fixture.id}`),blocs=[];
+            for(const t of [m.teams.home,m.teams.away]){
+              let joueurs=[];
+              for(let page=1;page<=3;page++){
+                const r=await appel(`players?team=${t.id}&season=${m.league.season}&league=${m.league.id}&page=${page}`);
+                joueurs=joueurs.concat(r);if(r.length<20)break;
+              }
+              const st=j=>j.statistics[0],apport=j=>(st(j).goals.total||0)+(st(j).goals.assists||0);
+              const resume=j=>`${st(j).goals.total||0} but(s), ${st(j).goals.assists||0} passe(s), ${st(j).games.minutes||0} min, note ${st(j).games.rating?Number(st(j).games.rating).toFixed(1):"–"}`;
+              const hors=[...new Map(absents.filter(x=>x.team.id===t.id).map(x=>[x.player.id,x.player])).values()];
+              blocs.push(el("h2",t.name),el("strong","Absents ou incertains"));
+              hors.forEach(p=>{const j=joueurs.find(x=>x.player.id===p.id);blocs.push(el("p",`${p.type==="Questionable"?"❓":"❌"} ${p.name} (${p.reason||"motif inconnu"})${j?" : "+resume(j):""}`))});
+              if(!hors.length)blocs.push(el("p","Aucune absence signalée par la source."));
+              blocs.push(el("strong","Joueurs les plus décisifs"));
+              joueurs.sort((a,b)=>apport(b)-apport(a)).slice(0,5).forEach(j=>blocs.push(el("p",`${j.player.name} : ${resume(j)}`)));
+              if(!joueurs.length)blocs.push(el("p","Statistiques non disponibles."));
+            }
+            fiche.replaceChildren(...blocs);
+          }catch(e){fiche.replaceChildren(el("p","Échec : "+e.message))}
+          voirJ.disabled=false;
+        };
+        bloc.append(voirJ,fiche);
+        zone.append(bloc);
+      });
+    }catch(e){etat.textContent="Échec : "+e.message}
+    voir.disabled=false;
+  };
+  a.append(el("p","API-Football (facultatif) : scores du jour, cotes BTTS, absences et joueurs."),champ,quota,voir,etat,zone);
+  liste.append(a);majQuota();blocExtras();
+}
+const SPORTS={E0:"soccer_epl",E1:"soccer_efl_champ",E2:"soccer_england_league1",E3:"soccer_england_league2",SC0:"soccer_spl",D1:"soccer_germany_bundesliga",D2:"soccer_germany_bundesliga2",I1:"soccer_italy_serie_a",I2:"soccer_italy_serie_b",SP1:"soccer_spain_la_liga",SP2:"soccer_spain_segunda_division",F1:"soccer_france_ligue_one",F2:"soccer_france_ligue_two",N1:"soccer_netherlands_eredivisie",B1:"soccer_belgium_first_div",P1:"soccer_portugal_primeira_liga",T1:"soccer_turkey_super_league",G1:"soccer_greece_super_league"};
+function blocCle(titre,nomCle,bouton,action,avant){
+  const a=el("article"),champ=el("input"),quota=el("p","","top"),b=el("button",bouton),zone=el("div");
+  champ.type="password";champ.placeholder="Clé "+titre;
+  try{champ.value=localStorage.getItem(nomCle)||""}catch(e){}
+  champ.onchange=()=>{try{localStorage.setItem(nomCle,champ.value.trim())}catch(e){}};
+  b.onclick=async()=>{
+    if(!champ.value.trim()){zone.replaceChildren(el("p","Saisissez d'abord la clé."));return}
+    b.disabled=true;zone.replaceChildren(el("p","Chargement…"));
+    try{zone.replaceChildren(...await action(champ.value.trim(),quota))}catch(e){zone.replaceChildren(el("p","Échec : "+e.message))}
+    b.disabled=false;
+  };
+  a.append(el("p",titre),champ,...(avant?[avant]:[]),quota,b,zone);liste.append(a);
+}
+async function lire(url,options){
+  const r=await fetch(url,options);
+  if(!r.ok)throw new Error(r.status===401||r.status===403?"clé refusée ou accès non inclus":r.status===429?"quota atteint":"erreur "+r.status);
+  return r;
+}
+function blocExtras(){
+  const choix=el("select");Object.keys(SPORTS).forEach(k=>choix.add(new Option(NOMS[k],k)));
+  blocCle("The Odds API","cleOdds","Cotes Over/Under 2,5",async(cle,quota)=>{
+    const r=await lire(`https://api.the-odds-api.com/v4/sports/${SPORTS[choix.value]}/odds/?apiKey=${encodeURIComponent(cle)}&regions=eu&markets=totals&oddsFormat=decimal`);
+    const reste=r.headers.get("x-requests-remaining");
+    if(reste!=null)quota.textContent=`Crédits restants : ${reste} (${r.headers.get("x-requests-used")} utilisés)`;
+    const out=(await r.json()).map(m=>{
+      const cotes={Over:[],Under:[]};
+      m.bookmakers.forEach(k=>k.markets.forEach(x=>x.outcomes.forEach(o=>{if(o.point===2.5&&cotes[o.name])cotes[o.name].push(o.price)})));
+      const moy=v=>v.length?(v.reduce((s,x)=>s+x,0)/v.length).toFixed(2):"–";
+      return el("p",`${joli(m.commence_time.slice(0,10))} ${hm({heure:m.commence_time})} · ${m.home_team} / ${m.away_team} : Over ${moy(cotes.Over)} · Under ${moy(cotes.Under)}`);
+    });
+    return out.length?out:[el("p","Aucune cote publiée pour ce championnat.")];
+  },choix);
+  blocCle("football-data.org","cleFd","Matchs et scores du jour",async(cle,quota)=>{
+    const r=await lire("https://api.football-data.org/v4/matches",{headers:{"X-Auth-Token":cle}});
+    const reste=r.headers.get("X-Requests-Available-Minute");
+    if(reste!=null)quota.textContent=`Requêtes restantes cette minute : ${reste}`;
+    const out=(await r.json()).matches.map(m=>{
+      const s=m.score.fullTime;
+      return el("p",`${m.competition.name} · ${m.homeTeam.name} / ${m.awayTeam.name} : ${s.home==null?hm({heure:m.utcDate}):`${s.home} – ${s.away}`}`);
+    });
+    return out.length?out:[el("p","Aucun match aujourd'hui dans votre offre.")];
+  });
+}
+reg.onclick=()=>{vue="reg";afficher()};
+function afficher(){
+  document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===vue));
+  liste.replaceChildren();jours.replaceChildren();
+  if(vue==="reg"){reglages();return}
+  if(!D)return;
+  if(vue==="suivi"){
+    const lignes=Object.entries(D.suivi).filter(([k])=>!ligue.value||k.startsWith(ligue.value+"|"));
+    lignes.forEach(([k,[n,ok]])=>{const [L,m]=k.split("|");const a=el("article");a.append(el("div",NOMS[L]),barre(m==="over"?"Over 2,5":"BTTS",ok/n,m==="over"?"":"k"),el("small",`${ok} réussis sur ${n}`));liste.append(a)});
+    if(!lignes.length)liste.append(el("p","Le suivi se remplit après les premiers matchs pronostiqués."));
+    const o=D.bilan.over.marche;
+    liste.append(el("p",`Brier Over 2,5 sur ${o.n} matchs : modèle ${o.brier_modele.toFixed(4)}, marché ${o.brier_marche.toFixed(4)} (plus bas = meilleur).${o.brier_mix?` Fusion avec cotes : ${o.brier_mix.toFixed(4)}.`:""}`));
+    return;
+  }
+  const txt=q.value.toLowerCase();
+  const ok=m=>(!ligue.value||m.ligue===ligue.value)&&`${m.nom||""} ${m.dom||""} ${m.ext||""}`.toLowerCase().includes(txt);
+  if(vue==="res"){
+    let r=(D.resultats||[]).filter(ok).sort((a,b)=>b.date.localeCompare(a.date)||a.ligue.localeCompare(b.ligue));
+    chips(r);if(jour)r=r.filter(m=>m.date===jour);
+    let g="";
+    r.forEach(m=>{
+      const t=`${joli(m.date)} · ${NOMS[m.ligue].split(" · ")[1]}`;if(t!==g)liste.append(el("h2",g=t));
+      const a=el("article");
+      [[m.dom,m.bd],[m.ext,m.be]].forEach(([nom,buts])=>{const l=el("div","","t");l.append(el("span",nom),el("strong",buts,"score"));a.append(l)});
+      const over=m.bd+m.be>2,btts=m.bd>0&&m.be>0;
+      const juge=(p,vrai,oui,non)=>{const dit=p>=.5;a.append(el("small",`${dit===vrai?"✅":"❌"} Prévu ${dit?oui:non} à ${Math.round((dit?p:1-p)*100)} %`))};
+      if(m.over!=null){juge(m.over,over,"Over 2,5","Under 2,5");juge(m.btts,btts,"BTTS oui","BTTS non")}
+      else a.append(el("small",`${over?"Over":"Under"} 2,5, BTTS ${btts?"oui":"non"} (non pronostiqué)`));
+      liste.append(a);
+    });
+    if(!r.length)liste.append(el("p","Aucun résultat publié sur les 14 derniers jours."));
+    return;
+  }
+  let items=(vue==="equipes"?D.equipes:D.matchs).filter(ok);
+  if(vue==="fav")items=items.filter(m=>fav.includes(m.dom)||fav.includes(m.ext));
+  if(vue==="matchs"||vue==="fav")items.sort((a,b)=>a.date.localeCompare(b.date)||a.ligue.localeCompare(b.ligue)||(a.heure||"").localeCompare(b.heure||""));
+  if(vue==="top")items=items.filter(m=>!m.peu&&!m.faible.length).sort((a,b)=>a.date.localeCompare(b.date)||meilleur(b).p-meilleur(a).p);
+  if(vue==="equipes")items.sort((a,b)=>a.ligue.localeCompare(b.ligue)||b.force-a.force);
+  if(vue!=="equipes"){chips(items);if(jour)items=items.filter(m=>m.date===jour)}
+  if(vue==="top"){const n={};items=items.filter(m=>(m.rang=n[m.date]=(n[m.date]||0)+1)<=10)}
+  let groupe="";
+  items.forEach(m=>{
+    const g=vue==="matchs"||vue==="fav"?`${joli(m.date)} · ${NOMS[m.ligue].split(" · ")[1]}`:vue==="equipes"?NOMS[m.ligue]:joli(m.date);
+    if(g&&g!==groupe)liste.append(el("h2",groupe=g));
+    const c=vue==="equipes"
+      ?carte(m.nom,`force ${m.force} · ${m.joues} matchs (fréquences)`,m.over,m.btts)
+      :carte(`${m.dom} – ${m.ext}`,`${hm(m)} · buts attendus ${m.lh} – ${m.la}`,m.over,m.btts);
+    if(vue==="top")c.prepend(el("div",`${m.rang}. ${meilleur(m).nom} à ${Math.round(meilleur(m).p*100)} % · ${NOMS[m.ligue]}`,"top"));
+    if(vue==="equipes")etoile(c,m.nom);
+    else{
+      if(m.cote_o&&m.cote_u){
+        const k=el("div","","cotes");
+        [["Over 2,5",m.cote_o,m.over,m.marche],["Under 2,5",m.cote_u,1-m.over,1-m.marche]].forEach(([nom,cote,p,q])=>{
+          const e=Math.round((p-q)*100),b=el("div");
+          b.append(el("span",nom),el("strong",cote.toFixed(2)),el("small",`écart ${e>0?"+":""}${e} pts`));k.append(b)});
+        c.append(k);
+        if(m.mix!=null)c.append(el("small",`Fusion avec cotes : Over 2,5 à ${Math.round(m.mix*100)} %`));
+      }else c.append(el("small","Cotes non publiées "));
+      if(m.peu||m.faible.length)c.append(el("small","⚠ fiabilité faible"));
+    }
+    liste.append(c);
+  });
+  if(!items.length)liste.append(el("p","Rien à afficher. Changez de championnat ou de recherche."));
+}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{vue=b.dataset.v;afficher()});
+ligue.onchange=q.oninput=afficher;
+function recevoir(d,source){D=d;const b=d.bilan;info.textContent=`${source} ${d.maj} · Brier O/U ${b.over.brier.toFixed(3)}, BTTS ${b.btts.brier.toFixed(3)}`;afficher();rappels()}
+fetch(window.DATA_URL+"?t="+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
+  try{localStorage.setItem("prono",JSON.stringify(d))}catch(e){}
+  recevoir(d,"Mis à jour le");
+}).catch(()=>{
+  let c=null;try{c=JSON.parse(localStorage.getItem("prono"))}catch(e){}
+  if(c)recevoir(c,"Hors ligne, données du");else info.textContent="Aucune donnée. Lancez « Entraînement » sur GitHub puis rouvrez l'application.";
+});
+afficher();
+</script></body></html>
