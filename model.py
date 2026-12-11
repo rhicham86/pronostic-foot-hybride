@@ -127,8 +127,9 @@ def variables(df):
             *[f"{c}_{v}" for c in ("dom", "ext") for v in ("tirs", "tirs_c", "corn", "corn_c")], "chgt_dom", "chgt_ext"]
     return pd.DataFrame.from_dict(lignes, orient="index", columns=noms)
 
-logit = lambda p: np.log(np.clip(p, 1e-6, 1-1e-6) / (1 - np.clip(p, 1e-6, 1-1e-6))).reshape(-1, 1)
-
+def logit(p):
+    p = np.clip(np.asarray(p, dtype=float), 1e-6, 1 - 1e-6)
+    return np.log(p / (1 - p)).reshape(-1, 1)
 def entrainer(Xa, ya, Xc, yc, Xt):
     cb = CatBoostClassifier(iterations=400, depth=4, learning_rate=0.02, l2_leaf_reg=8,
                             loss_function="Logloss", random_seed=42, verbose=False)
