@@ -1,69 +1,35 @@
-name: Construire l'APK
-
-# L'APK n'a plus besoin d'être reconstruit chaque jour : les pronostics sont mis à jour par
-# « Entraînement journalier » et lus par l'application depuis la branche "data" (REMOTE_URL).
-on:
-  workflow_dispatch:             # bouton "Run workflow"
-  push:
-    branches: [main]
-    paths: ["index.html", "runners/**", "package.json", "capacitor.config.json", ".github/workflows/build-apk.yml"]
-
-permissions:
-  contents: read
-
+name: APK
+on: workflow_dispatch
 jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Préparer le dossier app
-        run: |
-          mkdir -p app/runners
-          cp index.html app/index.html
-          cp runners/background.js app/runners/background.js
-
-      - name: Récupérer le dernier model.json publié (copie hors ligne intégrée à l'APK)
-        id: model
-        run: |
-          if git fetch origin data --depth=1 2>/dev/null && git show FETCH_HEAD:model.json > app/model.json 2>/dev/null; then
-            echo "have=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "have=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      # Seulement la toute première fois (aucun model.json publié) : on entraîne une fois.
-      - uses: actions/setup-python@v5
-        if: steps.model.outputs.have != 'true'
-        with:
-          python-version: "3.11"
-      - name: Premier entraînement
-        if: steps.model.outputs.have != 'true'
-        env:
-          FOOTBALL_DATA_ORG_KEY: ${{ secrets.FOOTBALL_DATA_ORG_KEY }}
-          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
-        run: |
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -r requirements.txt
-          python pronostic_foot.py --walk-forward 0
-
+      - run: echo "window.DATA_URL='https://raw.githubusercontent.com/${{ github.repository }}/data/predictions.json';window.REF='${{ github.ref_name }}';" > www/config.js
       - uses: actions/setup-node@v4
-        with:
-          node-version: 20
+        with: {node-version: 20}
       - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-      - name: Construire l'application Android
+        with: {distribution: temurin, java-version: 17}
+      - name: Clé de signature fixe
+        env: {KS: "${{ secrets.DEBUG_KEYSTORE_B64 }}"}
         run: |
-          npm install
-          npx cap add android
-          grep -q background-runner android/app/build.gradle || sed -i "/capacitor-cordova-android-plugins\/src\/main\/libs/a\\        dirs '../../node_modules/@capacitor/background-runner/android/src/main/libs', 'libs'" android/app/build.gradle
-          grep -q POST_NOTIFICATIONS android/app/src/main/AndroidManifest.xml || sed -i 's#<application#<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application#' android/app/src/main/AndroidManifest.xml
-          npx cap sync android
-          cd android && ./gradlew assembleDebug
-
+          if [ -n "$KS" ]; then mkdir -p ~/.android && echo "$KS" | base64 -d > ~/.android/debug.keystore; fi
+      - run: npm install
+      - name: Adresse des pronostics pour la tâche d'arrière-plan
+        run: sed -i "s#__URL__#https://raw.githubusercontent.com/${{ github.repository }}/data/predictions.json#" www/runners/background.js
+      - run: npx cap add android
+      - run: npx cap sync android
+      - name: Bibliothèque de la tâche d'arrière-plan
+        run: |
+          G=android/app/build.gradle
+          sed -i "s#src/main/libs', 'libs'#src/main/libs', 'libs', '../../node_modules/@capacitor/background-runner/android/src/main/libs'#" $G
+          grep -q "background-runner/android/src/main/libs" $G
+      - name: Permissions d'arrière-plan
+        run: |
+          F=android/app/src/main/AndroidManifest.xml
+          for P in WAKE_LOCK RECEIVE_BOOT_COMPLETED SCHEDULE_EXACT_ALARM; do
+            grep -q "permission.$P\"" $F || sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$P\" />\n</manifest>#" $F
+          done
+      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
-        with:
-          name: pronostic-foot-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+        with: {name: prono-hybride-apk, path: android/app/build/outputs/apk/debug/app-debug.apk}
